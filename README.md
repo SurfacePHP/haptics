@@ -5,6 +5,10 @@
 <p align="center"><strong>Give a tap or confirmation a short physical response.</strong></p>
 
 <p align="center">
+  <a href="https://packagist.org/packages/surfacephp/haptics"><img alt="Packagist downloads" src="https://img.shields.io/packagist/dt/surfacephp/haptics?style=flat-square&amp;logo=packagist"></a>
+</p>
+
+<p align="center">
   <a href="#installation">Installation</a> ·
   <a href="#usage">Usage</a> ·
   <a href="src/Haptics.php">PHP API</a> ·
