@@ -19,6 +19,9 @@ uses Android's view haptic feedback, respects system settings, and returns
 whether feedback was performed. `vibrate()` requests a single pulse of
 1–1000 milliseconds (default 30), returning `false` if no vibrator is
 available. A successful request does not guarantee perceptible vibration.
+`Haptics::vibrate(350, amplitude: 45)` requests a level from 1 to 255 and
+returns `false` if the vibrator cannot control amplitude. Omit the level
+to use the system default.
 
 Android API 33+ is supported. The Composer metadata includes the normal
 `android.permission.VIBRATE` permission for explicit vibration; view haptic

@@ -15,12 +15,15 @@ final class Haptics
         return Native::request('haptics', 'feedback');
     }
 
-    public static function vibrate(int $milliseconds = 30): NativeRequest
+    public static function vibrate(int $milliseconds = 30, ?int $amplitude = null): NativeRequest
     {
         if ($milliseconds < 1 || $milliseconds > 1000) {
             throw new InvalidArgumentException('milliseconds must be an integer from 1 to 1000');
         }
 
-        return Native::request('haptics', 'vibrate', ['milliseconds' => $milliseconds]);
+        if ($amplitude !== null && ($amplitude < 1 || $amplitude > 255)) {
+            throw new InvalidArgumentException('amplitude must be an integer from 1 to 255');
+        }
+        return Native::request('haptics', 'vibrate', $amplitude === null ? compact('milliseconds') : compact('milliseconds', 'amplitude'));
     }
 }

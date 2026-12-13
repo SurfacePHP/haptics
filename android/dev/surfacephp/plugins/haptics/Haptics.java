@@ -35,10 +35,18 @@ public final class Haptics implements SurfacePlugin {
                     }
                     VibratorManager manager = activity.getSystemService(VibratorManager.class);
                     Vibrator vibrator = manager == null ? null : manager.getDefaultVibrator();
-                    value = vibrator != null && vibrator.hasVibrator();
+                    int amplitude = VibrationEffect.DEFAULT_AMPLITUDE;
+                    if (payload.has("amplitude")) {
+                        Object level = payload.get("amplitude");
+                        if (!(level instanceof Integer) || (int) level < 1 || (int) level > 255) {
+                            throw new IllegalArgumentException("Amplitude must be 1 to 255");
+                        }
+                        amplitude = (int) level;
+                    }
+                    value = vibrator != null && vibrator.hasVibrator()
+                        && (amplitude == VibrationEffect.DEFAULT_AMPLITUDE || vibrator.hasAmplitudeControl());
                     if (value) {
-                        vibrator.vibrate(VibrationEffect.createOneShot((long) milliseconds,
-                            VibrationEffect.DEFAULT_AMPLITUDE));
+                        vibrator.vibrate(VibrationEffect.createOneShot((long) milliseconds, amplitude));
                     }
                     break;
                 default:
