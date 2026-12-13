@@ -1,17 +1,37 @@
-# SurfacePHP Haptics
+<p align="center">
+  <a href="https://github.com/SurfacePHP/surface"><img src="docs/banner.svg" alt="SurfacePHP Haptics" width="100%"></a>
+</p>
 
-MIT-licensed, optional Android haptic feedback plugin.
+<p align="center"><strong>Give a tap or confirmation a short physical response.</strong></p>
+
+<p align="center">
+  <a href="#installation">Installation</a> ·
+  <a href="#usage">Usage</a> ·
+  <a href="src/Haptics.php">PHP API</a> ·
+  <a href="https://github.com/SurfacePHP/surface/blob/main/docs/plugins.md">Plugin guide</a> ·
+  <a href="LICENSE">MIT</a>
+</p>
+
+## Installation
 
 ```sh
 composer require surfacephp/haptics
 ```
 
+Rebuild your app. [Platform support](https://github.com/SurfacePHP/surface/blob/main/docs/plugin-platforms.md)
+
+## Usage
+
+Request a single 40 ms pulse from a button handler:
+
 ```php
 use Surface\Haptics\Haptics;
 
-$feedback = Haptics::feedback();
-$vibration = Haptics::vibrate(40);
+$pulse = Haptics::vibrate(40);
 ```
+
+<details>
+<summary>API notes and limitations</summary>
 
 Invoke from user actions. Both methods return a `Surface\NativeRequest`; use
 `then()` for completion, or `poll()` and `result()` without blocking the UI. `feedback()`
@@ -26,4 +46,5 @@ to use the system default.
 Android API 33+ is supported. The Composer metadata includes the normal
 `android.permission.VIBRATE` permission for explicit vibration; view haptic
 feedback alone does not need it. No runtime permission prompt is required.
-Desktop and Apple platforms are currently unsupported.
+
+</details>
