@@ -63,12 +63,15 @@ fn call(operation: &str, payload: &Value) -> ResultValue {
         let value = worker.join().map_err(|_| "Windows worker failed")??;
         return Ok(json!({"done": true, "value": value}));
     }
-    if !matches!(operation, "feedback" | "vibrate") {
+    if !matches!(operation, "feedback" | "vibrate" | "pattern") {
         return Err("Unknown operation".into());
     }
     let operation = operation.to_owned();
     let payload = payload.clone();
     let mut requests = REQUESTS.lock().map_err(|_| "Request state unavailable")?;
+    if requests.len() >= 128 {
+        return Err("Too many pending vibration requests".into());
+    }
     let id = NEXT_REQUEST.fetch_add(1, Ordering::Relaxed).to_string();
     let worker = std::thread::spawn(move || {
         use windows::Win32::System::WinRT::{RoInitialize, RoUninitialize, RO_INIT_MULTITHREADED};
@@ -89,16 +92,38 @@ use windows::{Devices::Haptics::*, Foundation::TimeSpan};
 fn platform_call(operation: &str, payload: &Value) -> windows::core::Result<Value> {
     let invalid =
         || windows::core::Error::from_hresult(windows::core::HRESULT(0x80070057u32 as i32));
-    let duration = match operation {
-        "feedback" => None,
-        "vibrate" => Some(
-            payload["milliseconds"]
-                .as_u64()
-                .filter(|ms| (1..=1000).contains(ms))
-                .ok_or_else(invalid)?,
-        ),
+    let duration = |ms: &Value| {
+        ms.as_u64()
+            .filter(|n| (1..=1000).contains(n))
+            .ok_or_else(invalid)
+    };
+    let timings = match operation {
+        "feedback" => Vec::new(),
+        "vibrate" => vec![duration(&payload["milliseconds"])?],
+        "pattern" => {
+            let input = payload["timings"]
+                .as_array()
+                .filter(|v| v.len() <= 31 && v.len() % 2 == 1)
+                .ok_or_else(invalid)?;
+            let times = input
+                .iter()
+                .map(duration)
+                .collect::<windows::core::Result<Vec<_>>>()?;
+            if times.iter().sum::<u64>() > 5000 {
+                return Err(invalid());
+            }
+            times
+        }
         _ => return Err(invalid()),
     };
+    let amplitude = payload
+        .get("amplitude")
+        .map(|v| {
+            v.as_u64()
+                .filter(|n| (1..=255).contains(n))
+                .ok_or_else(invalid)
+        })
+        .transpose()?;
     if VibrationDevice::RequestAccessAsync()?.get()? != VibrationAccessStatus::Allowed {
         return Ok(json!(false));
     }
@@ -110,7 +135,13 @@ fn platform_call(operation: &str, payload: &Value) -> windows::core::Result<Valu
         Err(error) => return Err(error),
     };
     let controller = device.SimpleHapticsController()?;
-    let waveform = if duration.is_some() {
+    if amplitude.is_some() && !controller.IsIntensitySupported()? {
+        return Ok(json!(false));
+    }
+    let waveform = if !timings.is_empty() {
+        if !controller.IsPlayDurationSupported()? {
+            return Ok(json!(false));
+        }
         KnownSimpleHapticsControllerWaveforms::BuzzContinuous()?
     } else {
         KnownSimpleHapticsControllerWaveforms::Click()?
@@ -121,16 +152,21 @@ fn platform_call(operation: &str, payload: &Value) -> windows::core::Result<Valu
         if feedback.Waveform()? != waveform {
             continue;
         }
-        if let Some(ms) = duration {
-            controller.SendHapticFeedbackForDuration(
-                &feedback,
-                1.0,
-                TimeSpan {
-                    Duration: ms as i64 * 10_000,
-                },
-            )?;
-        } else {
+        if timings.is_empty() {
             controller.SendHapticFeedback(&feedback)?;
+        } else {
+            for (i, pulse) in timings.chunks(2).enumerate() {
+                controller.SendHapticFeedbackForDuration(
+                    &feedback,
+                    amplitude.unwrap_or(255) as f64 / 255.0,
+                    TimeSpan {
+                        Duration: pulse[0] as i64 * 10_000,
+                    },
+                )?;
+                if i * 2 + 1 < timings.len() {
+                    std::thread::sleep(std::time::Duration::from_millis(pulse[0] + pulse[1]));
+                }
+            }
         }
         return Ok(json!(true));
     }

@@ -7,6 +7,7 @@ import android.os.VibratorManager;
 import android.view.HapticFeedbackConstants;
 import dev.surfacephp.app.SurfacePlugin;
 import java.util.function.Consumer;
+import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -24,15 +25,8 @@ public final class Haptics implements SurfacePlugin {
                     value = activity.getWindow().getDecorView()
                         .performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
                     break;
+                case "pattern":
                 case "vibrate":
-                    Object duration = payload.opt("milliseconds");
-                    if (!(duration instanceof Number)) {
-                        throw new IllegalArgumentException("milliseconds must be an integer from 1 to 1000");
-                    }
-                    double milliseconds = ((Number) duration).doubleValue();
-                    if (milliseconds < 1 || milliseconds > 1000 || milliseconds != Math.rint(milliseconds)) {
-                        throw new IllegalArgumentException("milliseconds must be an integer from 1 to 1000");
-                    }
                     VibratorManager manager = activity.getSystemService(VibratorManager.class);
                     Vibrator vibrator = manager == null ? null : manager.getDefaultVibrator();
                     int amplitude = VibrationEffect.DEFAULT_AMPLITUDE;
@@ -43,10 +37,13 @@ public final class Haptics implements SurfacePlugin {
                         }
                         amplitude = (int) level;
                     }
+                    VibrationEffect effect = operation.equals("pattern")
+                        ? waveform(payload.getJSONArray("timings"), amplitude)
+                        : VibrationEffect.createOneShot(duration(payload.opt("milliseconds")), amplitude);
                     value = vibrator != null && vibrator.hasVibrator()
                         && (amplitude == VibrationEffect.DEFAULT_AMPLITUDE || vibrator.hasAmplitudeControl());
                     if (value) {
-                        vibrator.vibrate(VibrationEffect.createOneShot((long) milliseconds, amplitude));
+                        vibrator.vibrate(effect);
                     }
                     break;
                 default:
@@ -57,6 +54,29 @@ public final class Haptics implements SurfacePlugin {
             response = failure(error);
         }
         complete.accept(response);
+    }
+
+    private static int duration(Object value) {
+        if (!(value instanceof Integer) || (int) value < 1 || (int) value > 1000) {
+            throw new IllegalArgumentException("Duration must be an integer from 1 to 1000");
+        }
+        return (int) value;
+    }
+
+    private static VibrationEffect waveform(JSONArray input, int amplitude) throws JSONException {
+        int count = input.length();
+        if (count > 31 || count % 2 != 1) throw new IllegalArgumentException("Invalid vibration pattern");
+        long[] times = new long[count];
+        int[] amplitudes = new int[count];
+        int total = 0;
+        for (int i = 0; i < count; i++) {
+            int ms = duration(input.get(i));
+            total += ms;
+            if (total > 5000) throw new IllegalArgumentException("Pattern exceeds five seconds");
+            times[i] = ms;
+            amplitudes[i] = i % 2 == 0 ? amplitude : 0;
+        }
+        return VibrationEffect.createWaveform(times, amplitudes, -1);
     }
 
     private JSONObject failure(Exception error) {
